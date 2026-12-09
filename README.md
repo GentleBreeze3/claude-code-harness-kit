@@ -73,7 +73,6 @@ flowchart LR
 | After every edit | The project's formatter and linter run, and errors go straight back to the agent to fix. |
 | When the agent wants to stop | The project's checks and the related tests run on what changed. If they fail, the agent keeps working, for up to 3 attempts before it hands back to you. |
 | Code review | A read-only reviewer in a fresh context checks the change against the plan and returns a verdict. `/plan-loop` and `/implement-loop` repeat until the checks pass and the reviewer approves. |
-| In CI | The same checks run for every merge or pull request (GitLab or GitHub). |
 
 Every decision is logged, and `scripts/harness/report.sh` shows which rules fire, so you can tune them.
 
@@ -92,19 +91,19 @@ WSL.
 2. Open Claude Code in your project and run `/harness-kit:harness-setup`, or just say "set up the harness in
    this project". Claude does the following:
    - detects the stack and writes the config;
-   - reads your README, Makefile, scripts and CI to find what a script can't, like deploy commands, the
-     test layout and the CI image;
+   - reads your README, Makefile, scripts and CI to find what a script can't, like deploy commands and
+     the test layout;
    - fills in `CLAUDE.md`;
    - self-tests everything, then switches the hooks on.
 
 3. Review the changes with `git diff`, and commit them yourself. The agent never commits. The harness is now
-   part of the project, so it also protects teammates who don't have the plugin, and CI.
+   part of the project, so it also protects teammates who don't have the plugin.
 
 ```mermaid
 flowchart LR
     a[📦 Install plugin] --> b[🔎 Detect stack<br/>tools, tests, containers]
     b --> c[🤖 Claude reads README,<br/>Makefile, scripts, CI]
-    c --> d[📝 Config + CLAUDE.md<br/>+ CI job]
+    c --> d[📝 Config +<br/>CLAUDE.md]
     d --> e[🧪 Self-test<br/>every rule]
     e --> f[🔒 Hooks on]
     f --> g[👀 You review<br/>and commit]
@@ -161,7 +160,7 @@ runs. To edit harness files from inside Claude Code, start Claude Code with `CLA
     "container": "", "workdir": "",       // run inside a docker container instead
     "format": "uv run ruff format {files}",
     "lint":   ["uv run ruff check --fix {files}"],                  // after each edit
-    "verify": ["uv run ruff check {files}", "uv run pytest -q {tests}"],  // before stopping, and in CI
+    "verify": ["uv run ruff check {files}", "uv run pytest -q {tests}"],  // before the agent stops
     "test_map": [{ "from": "^src/(?<mod>[^/]+)\\.py$", "to": "tests/test_{mod}.py" }]
   }],
   "guard": {
@@ -183,8 +182,8 @@ runs. To edit harness files from inside Claude Code, start Claude Code with `CLA
   `scripts/harness/doctor.sh` to check the whole setup.
 
 **Tip:** once it's running, turn the project rule that gets broken most often into a lint rule. List
-today's violations as a baseline, and add the file to `"baselines"`: CI then fails if the list grows, so
-old code is grandfathered in but no new violations get through.
+today's violations as a baseline, and add the file to `"baselines"`: `scripts/harness/check-baseline-shrinks.sh` then fails if
+the list grows, so old code is grandfathered in but no new violations get through.
 
 ## Updating a project
 
@@ -196,7 +195,7 @@ git -C ~/.harness-kit pull
 ~/.harness-kit/install.sh /path/to/your/project --update
 ```
 
-This replaces the harness engine and keeps your config, `CLAUDE.md` and CI files. Review the diff and commit
+This replaces the harness engine and keeps your config and `CLAUDE.md`. Review the diff and commit
 it.
 
 ## Limits
@@ -204,8 +203,8 @@ it.
 - **The guards stop accidents, not a determined bypass.** A script that writes files can get past the shell
   guard. For a hard limit, also turn on Claude Code's
   [sandbox](https://code.claude.com/docs/en/sandboxing).
-- **Detection covers common setups.** Unusual test layouts, commands that only live in someone's head, and
-  CI images still need a person. Setup lists exactly what it couldn't decide.
+- **Detection covers common setups.** Unusual test layouts, and commands that only live in someone's
+  head still need a person. Setup lists exactly what it couldn't decide.
 - **The review loops are driven by prompts.** The model counts the rounds, so a long loop can drift.
 
 ## License

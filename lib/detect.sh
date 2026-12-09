@@ -451,11 +451,7 @@ if [ -n "$PYPROJECTS" ] && printf '%s\n' "$PYPROJECTS" | while IFS= read -r f; d
   note "Lint settings live in pyproject.toml, which is not protected (it also lists dependencies). Moving them to ruff.toml / mypy.ini lets the harness protect them."
 fi
 
-# ---------- CI provider, base branch, name ----------
-REMOTE=$(git remote get-url origin 2>/dev/null)
-if [ -e .gitlab-ci.yml ] || printf '%s' "$REMOTE" | grep -qi gitlab; then CI=gitlab
-elif [ -d .github ] || printf '%s' "$REMOTE" | grep -qi github; then CI=github
-else CI=none; note "No CI provider detected (no .gitlab-ci.yml, .github/ or matching remote). No CI job was installed; the kit has templates for GitLab and GitHub in ci/."; fi
+# ---------- Base branch, name ----------
 BASE=$(git symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)
 if [ -z "$BASE" ]; then
   for c in origin/main origin/master origin/develop main master develop; do
@@ -469,12 +465,13 @@ note "CLAUDE.md: fill in the map (what each folder is) and the project's own rul
 # ---------- Assemble ----------
 jsonl() { printf '%s' "$1" | jq -sc '.'; }
 lines() { printf '%s' "$1" | grep . | jq -Rsc 'split("\n") | map(select(length > 0))'; }
-jq --arg name "$NAME" --arg base "$BASE" --arg ci "$CI" \
+HAS_GH_WORKFLOWS=0; [ -d .github/workflows ] && HAS_GH_WORKFLOWS=1
+jq --arg name "$NAME" --arg base "$BASE" --arg gh "$HAS_GH_WORKFLOWS" \
    --argjson checks "$(jsonl "$CHECKS")" --argjson block "$(jsonl "$BLOCK")" --argjson ask "$(jsonl "$ASK")" \
    --argjson extra "$(lines "$HARNESS_EXTRA")" --argjson notes "$(lines "$NOTES")" '
   def dedupe: reduce .[] as $x ([]; if any(.[]; . == $x) then . else . + [$x] end);
-  .project = $name | .base_ref = $base | .ci = $ci
+  .project = $name | .base_ref = $base
   | .checks = $checks
   | .guard.block = $block | .guard.ask = $ask
-  | .protect.harness = ((.protect.harness | map(select(. != ".github/workflows/" or $ci == "github"))) + $extra | dedupe)
+  | .protect.harness = ((.protect.harness | map(select(. != ".github/workflows/" or $gh == "1"))) + $extra | dedupe)
   | .setup_notes = $notes' "$KIT/template/.claude/harness/config.json"

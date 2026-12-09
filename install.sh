@@ -9,12 +9,11 @@
 #        install.sh <project dir> --activate          test the draft, move it into place, wire the hooks, run the doctor
 #
 #   --auto     Detect the stack (lib/detect.sh) and write .claude/harness/config.json for it, fill in the
-#              CLAUDE.md commands, install the CI job for the detected provider, then run the doctor and the
-#              hook self-tests. If config.json was already adapted, it is kept and the detected one is written
+#              CLAUDE.md commands, then run the doctor and the hook self-tests. If config.json was already adapted, it is kept and the detected one is written
 #              next to it as config.detected.json.
 #   --update   (Maintainer only.) Overwrite engine files (hooks, critics, commands, scripts/harness) with this
 #              kit's version.
-#              Keeps config.json (only adds new keys), CLAUDE.md and CI files; merges new hooks and
+#              Keeps config.json (only adds new keys) and CLAUDE.md; merges new hooks and
 #              permissions into settings.json.
 #   --stage    With --auto: write the config to harness.config.draft.json (outside .claude/, which Claude Code
 #              treats as sensitive) and leave .claude/settings.json alone (Claude Code loads hooks as soon as
@@ -26,7 +25,7 @@
 #   --force    On a normal install, overwrite engine files that already exist.
 #   --no-check Skip the doctor and self-tests at the end.
 #
-# Never overwrites config.json, CLAUDE.md or CI files. An existing .claude/settings.json is merged (hooks and
+# Never overwrites config.json or CLAUDE.md. Never adds or changes CI files. An existing .claude/settings.json is merged (hooks and
 # permissions added, nothing removed) after a backup to .claude/settings.json.bak.
 # Nothing is committed or pushed: review with `git status` / `git diff` and commit yourself.
 
@@ -115,24 +114,6 @@ claude_md_fill() {  # usage: claude_md_fill <file>
   rm -f "$gen" "$map"
 }
 
-install_ci() {
-  local ci
-  ci=$(jq -r '.ci // empty' "$SRC" 2>/dev/null)
-  if [ -z "$ci" ]; then
-    if [ -e "$TARGET/.gitlab-ci.yml" ] || git -C "$TARGET" remote get-url origin 2>/dev/null | grep -qi gitlab; then ci=gitlab
-    elif [ -d "$TARGET/.github" ] || git -C "$TARGET" remote get-url origin 2>/dev/null | grep -qi github; then ci=github
-    else ci=none; fi
-  fi
-  case "$ci" in
-    github) copy "$KIT/ci/github/harness.yml" .github/workflows/harness.yml keep ;;
-    gitlab)
-      copy "$KIT/ci/gitlab/harness.gitlab-ci.yml" .gitlab/harness.gitlab-ci.yml keep
-      if ! grep -qs 'harness.gitlab-ci.yml' "$TARGET/.gitlab-ci.yml"; then
-        CI_TODO="Add to .gitlab-ci.yml:  include: [{ local: .gitlab/harness.gitlab-ci.yml }]  and set the image in .gitlab/harness.gitlab-ci.yml."
-      fi ;;
-    *) [ "$MODE" = auto ] || CI_TODO="No CI provider detected; CI templates are in $KIT/ci/." ;;
-  esac
-}
 
 engine_files() {  # template files that are engine (replaced on --update)
   ( cd "$KIT/template" && find .claude scripts -type f ) | sort |
@@ -172,7 +153,6 @@ else mv "$TARGET/.claude/harness/kit-version.new" "$TARGET/.claude/harness/kit-v
 chmod +x "$TARGET"/.claude/hooks/*.sh "$TARGET"/.claude/hooks/tests/*.sh "$TARGET"/scripts/harness/*.sh
 [ "$STAGE" = 1 ] || merge_settings
 
-CI_TODO=""
 case "$MODE" in
   update)
     if [ -f "$CFG" ]; then
@@ -198,13 +178,13 @@ case "$MODE" in
       mv "$DETECTED" "$TARGET/.claude/harness/config.detected.json"
       say kept ".claude/harness/config.json (already adapted); detection written to .claude/harness/config.detected.json to compare"
     fi
-    install_ci ;;
+    ;;
   install)
     [ -e "$CFG" ] || { cp "$KIT/template/.claude/harness/config.json" "$CFG"; say wrote ".claude/harness/config.json (blank: edit it)"; }
     if [ -n "$CONFIG" ] && cmp -s "$CFG" "$KIT/template/.claude/harness/config.json"; then
       cp "$KIT/$CONFIG" "$CFG" 2>/dev/null || cp "$CONFIG" "$CFG"; say wrote ".claude/harness/config.json (from $CONFIG)"
     fi
-    install_ci ;;
+    ;;
 esac
 
 if [ "$MODE" != update ]; then
@@ -240,7 +220,6 @@ if [ -f "$SRC" ] && [ "$(jq '.setup_notes // [] | length' "$SRC")" -gt 0 ]; then
   echo "To review (also in .claude/harness/config.json, \"setup_notes\"):"
   jq -r '.setup_notes[] | "  - " + .' "$SRC"
 fi
-[ -n "$CI_TODO" ] && echo "  - $CI_TODO"
 cat <<EOF
 
 Next: review the changes (git status, git diff), then commit them yourself. Nothing was committed.

@@ -7,7 +7,7 @@ description: Install and configure the Claude Code harness in the current projec
 
 The kit is at `${CLAUDE_PLUGIN_ROOT}`. Its installer detects the project's stack and writes a working
 config; your job is to finish what a script cannot decide, verify it, and report. Work in the repository
-root. Do not change application code.
+root. Do not change application code or CI files.
 
 ## 1. Check before installing
 
@@ -35,8 +35,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/install.sh" "$(git rev-parse --show-toplevel)" --aut
 ```
 
 It copies the engine, writes the detected config as a **draft at the repository root,
-`harness.config.draft.json`**, fills in the CLAUDE.md commands, installs the CI job for GitLab or GitHub,
-and runs the hook self-tests against the draft. Read its whole output, especially the `To review` list
+`harness.config.draft.json`**, fills in the CLAUDE.md commands, and runs the hook self-tests against the draft. Read its whole output, especially the `To review` list
 (also in `setup_notes` in the draft).
 
 Why a draft: Claude Code treats `.claude/` as sensitive and asks before every edit there, and it loads
@@ -71,13 +70,8 @@ Work through every setup note. Find answers in the repository (README, CONTRIBUT
    Take the rules from the project's docs; don't invent any. If `CLAUDE.harness.md` was written because
    the project already had a CLAUDE.md, merge its sections into CLAUDE.md without dropping existing
    content, then delete `CLAUDE.harness.md`.
-6. **CI.**
-   - GitLab: add `include: [{ local: .gitlab/harness.gitlab-ci.yml }]` to `.gitlab-ci.yml`, and set the
-     image and dependency install lines of `harness:verify` to match the project's other jobs.
-   - GitHub: fill in the toolchain lines in `.github/workflows/harness.yml` the same way.
-   - If unsure, leave the `CHANGE-ME` and report it.
-7. **`base_ref`**: the branch merge requests target (usually `origin/main` or `origin/develop`).
-8. Remove each note you resolved from `setup_notes`. Keep the ones only a person can decide.
+6. **`base_ref`**: the branch merge requests target (usually `origin/main` or `origin/develop`).
+7. Remove each note you resolved from `setup_notes`. Keep the ones only a person can decide.
 
 Before moving on, test the draft. Both commands read it through `HARNESS_CONFIG`:
 
@@ -110,7 +104,6 @@ edit them any more.
 
 - A table of checks: files covered, what runs after each edit, and what the Stop gate runs.
 - The guard rules added (blocked / ask), and the protected files.
-- CI: installed and ready, or what is still `CHANGE-ME`.
 - What needs a person: the remaining setup notes, missing tools.
 - Next steps: review with `git status` and `git diff`, then commit. You never commit. Start a new Claude
   Code session so the hooks load.

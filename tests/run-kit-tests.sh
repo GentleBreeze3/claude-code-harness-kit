@@ -51,9 +51,10 @@ expect '.checks[0].format == "uv run ruff format {files}"' 'ruff format'
 expect '.checks[0].verify | index("uv run mypy {files}") and index("uv run pytest -q -x {tests}")' 'mypy + pytest'
 expect '[.guard.block[].id] | index("alembic-downgrade") and index("docker-push")' 'alembic + docker push rules'
 expect '[.guard.ask[].id] == ["alembic-upgrade"]' 'alembic upgrade asks'
-expect '.ci == "github" and (.protect.harness | index(".github/workflows/"))' 'GitHub CI protected'
+expect '(has("ci") | not) and (.protect.harness | index(".github/workflows/"))' 'existing GitHub workflows protected, no CI field'
 expect '.setup_notes | any(test("pyproject.toml"))' 'note: lint settings in pyproject'
-has .github/workflows/harness.yml; hasnt .gitlab/harness.gitlab-ci.yml
+hasnt .github/workflows/harness.yml; hasnt .gitlab/harness.gitlab-ci.yml
+[ "$(cat "$P/.github/workflows/ci.yml")" = 'on: push' ] && ok || fail 'existing workflow was changed'
 has CLAUDE.md; has .claude/settings.json; has .claude/harness/kit-version
 printf '%s' "$OUT" | grep -q 'harness kit version' && ok || fail 'doctor does not show the kit version'
 grep -q 'uv run pytest -q -x <test files>' "$P/CLAUDE.md" && ok || fail 'CLAUDE.md commands not filled in'
@@ -109,7 +110,7 @@ install_auto
 expect '.checks[0].lint == ["python3 -m py_compile {files}"]' 'syntax check when no linter'
 expect '.checks[0].verify | index("python3 -m unittest -q {tests}")' 'unittest when no pytest'
 expect '.setup_notes | any(test("no Python linter"))' 'note: no linter'
-expect '.ci == "none"' 'no CI provider'
+expect '.protect.harness | index(".github/workflows/") | not' 'no workflows path when the project has none'
 hasnt .github/workflows/harness.yml; hasnt .gitlab/harness.gitlab-ci.yml
 printf 'def add(a, b):\n    return a - b\n' > "$P/calc.py"
 (cd "$P" && scripts/harness/verify-changed.sh calc.py >/dev/null 2>&1); RC=$?
@@ -129,10 +130,11 @@ expect '.checks[0].lint == ["pnpm exec eslint --quiet --fix {files}"]' 'pnpm + e
 expect '.checks[0].verify | index("pnpm exec vue-tsc --noEmit") and index("pnpm exec vitest related --run --passWithNoTests {files}")' 'vue-tsc + vitest'
 expect '.checks[0].match | test("ts") and test("vue") and (test("svelte|jsx|tsx") | not)' 'match only present extensions'
 expect '[.guard.block[].id] | index("deploy-scripts") and index("package-publish")' 'deploy scripts + publish'
-expect '.ci == "gitlab" and (.protect.harness | index(".gitlab-ci.yml") and index("eslint.config.js") and index("tsconfig.json"))' 'GitLab + lint configs protected'
+expect '.protect.harness | index(".gitlab-ci.yml") and index("eslint.config.js") and index("tsconfig.json")' 'existing .gitlab-ci.yml + lint configs protected'
 expect '.protect.harness | index(".github/workflows/") | not' 'no GitHub path for a GitLab project'
-has .gitlab/harness.gitlab-ci.yml
-printf '%s' "$OUT" | grep -q 'include: \[{ local: .gitlab/harness.gitlab-ci.yml }\]' && ok || fail 'GitLab include instruction missing'
+hasnt .gitlab/harness.gitlab-ci.yml
+git -C "$P" diff --quiet -- .gitlab-ci.yml && ok || fail '.gitlab-ci.yml was changed'
+printf '%s' "$OUT" | grep -qi 'gitlab-ci\|include:' && fail 'installer still talks about CI' || ok
 guard 2 'pnpm run deploy:prod'; guard 2 'npm run release'; guard 0 'npm run build'; guard 2 'npm publish'
 guard 2 'docker exec web pnpm run deploy:prod'
 
