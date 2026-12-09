@@ -185,10 +185,17 @@ runs. To edit harness files from inside Claude Code, start Claude Code with `CLA
 today's violations as a baseline, and add the file to `"baselines"`: `scripts/harness/check-baseline-shrinks.sh` then fails if
 the list grows, so old code is grandfathered in but no new violations get through.
 
-## Updating a project
+## Updating
 
-Each project keeps its own copy of the harness, so new versions of the kit don't change it by themselves.
-To update a project:
+**The plugin:** when a new version is released, run these, then restart Claude Code:
+
+```bash
+claude plugin marketplace update harness-kit       # fetch the latest version from GitHub
+claude plugin update harness-kit@harness-kit       # update the installed plugin
+```
+
+**A project you already set up:** each project keeps its own copy of the harness, so a new version of the
+kit doesn't change it by itself. To update one:
 
 ```bash
 git -C ~/.harness-kit pull
