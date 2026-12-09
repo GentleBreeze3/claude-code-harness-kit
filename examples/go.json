@@ -1,0 +1,35 @@
+{
+  "project": "example-go-service",
+  "base_ref": "origin/main",
+  "checks": [
+    {
+      "name": "go",
+      "match": "\\.go$",
+      "dir": ".",
+      "tool_check": "go version",
+      "format": "gofmt -w {files}",
+      "lint": ["go vet ./..."],
+      "verify": [
+        "test -z \"$(gofmt -l {files})\" || { gofmt -l {files}; echo 'not gofmt-formatted'; exit 1; }",
+        "go vet ./...",
+        "go test {tests}"
+      ],
+      "test_map": [
+        { "from": "^(?<pkg>.+)/[^/]+\\.go$", "to": "./{pkg}" },
+        { "from": "^[^/]+\\.go$", "to": "." }
+      ]
+    }
+  ],
+  "guard": { "allow_git_push": false, "allow_git_commit": false, "block": [], "ask": [] },
+  "protect": {
+    "secrets": [".env", ".env.*", "*.pem", "*.key"],
+    "generated": ["go.sum"],
+    "harness": [
+      ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/", ".claude/agents/",
+      ".claude/harness/", "scripts/harness/", ".github/workflows/", ".golangci.yml"
+    ]
+  },
+  "baselines": [],
+  "stop_gate": { "max_attempts": 3 },
+  "lint_feedback": { "max_lines": 60 }
+}

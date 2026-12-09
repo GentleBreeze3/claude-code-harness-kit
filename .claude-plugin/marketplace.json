@@ -1,0 +1,17 @@
+{
+  "name": "harness-kit",
+  "owner": {
+    "name": "mdsazzadhossain"
+  },
+  "metadata": {
+    "description": "Claude Code harness kit for development projects."
+  },
+  "plugins": [
+    {
+      "name": "harness-kit",
+      "source": "./",
+      "description": "Install, configure and update the Claude Code harness in a project.",
+      "version": "1.0.0"
+    }
+  ]
+}

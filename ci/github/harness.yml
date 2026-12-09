@@ -1,0 +1,41 @@
+# Harness checks in CI: the same rules the hooks enforce locally, for every pull request, so they also
+# apply to humans and to sessions whose hooks were missing or switched off.
+# Adapt: the toolchain setup in the "verify" job (marked CHANGE-ME). Pin action versions to what your
+# other workflows already use, and check for the latest safe versions before adopting.
+name: Harness
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Hook self-tests (guards block what they should, allow the rest)
+        run: .claude/hooks/tests/run-hook-tests.sh
+      - name: Lint baselines only shrink
+        env:
+          BASE_REF: origin/${{ github.base_ref || 'main' }}
+        run: scripts/harness/check-baseline-shrinks.sh
+
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # CHANGE-ME: install the tools your checks call (language runtime, linters, test runners).
+      # Example for Python:  - uses: astral-sh/setup-uv@<pinned sha>   then  - run: uv sync --dev
+      # Example for Node:    - uses: actions/setup-node@v4 (with: node-version, cache)   then  - run: npm ci
+      - name: Verify the files this pull request changes (lint, rules, typecheck, related tests)
+        env:
+          HARNESS_RUN: direct
+          BASE_REF: origin/${{ github.base_ref || 'main' }}
+        run: scripts/harness/verify-changed.sh

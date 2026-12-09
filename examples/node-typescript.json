@@ -1,0 +1,50 @@
+{
+  "project": "example-web-app",
+  "base_ref": "origin/main",
+  "checks": [
+    {
+      "name": "typescript",
+      "match": "^(src|tests)/.*\\.(ts|tsx|vue)$",
+      "dir": ".",
+      "tool_check": "npx --no-install eslint --version",
+      "format": "npx --no-install prettier --write {files}",
+      "lint": ["npx --no-install eslint --quiet --fix {files}"],
+      "verify": [
+        "npx --no-install eslint --quiet {files}",
+        "npx --no-install tsc --noEmit",
+        "npx --no-install vitest related --run --passWithNoTests {files}"
+      ],
+      "test_map": []
+    }
+  ],
+  "guard": {
+    "allow_git_push": false,
+    "allow_git_commit": false,
+    "block": [
+      {
+        "id": "npm-publish",
+        "regex": "^(npm|pnpm|yarn)[[:space:]]+publish",
+        "message": "Publishing a package is done by a human through the release workflow.",
+        "examples": { "block": ["npm publish --access public"], "allow": ["npm pack --dry-run"] }
+      },
+      {
+        "id": "deploy",
+        "regex": "^(npm|pnpm|yarn)[[:space:]]+run[[:space:]]+deploy|^(npx[[:space:]]+)?(vercel|netlify)[[:space:]]+deploy",
+        "message": "Deploys run only from CI. Build and test locally instead.",
+        "examples": { "block": ["npm run deploy", "npx vercel deploy --prod"], "allow": ["npm run build"] }
+      }
+    ],
+    "ask": []
+  },
+  "protect": {
+    "secrets": [".env", ".env.*", "*.pem", "*.key"],
+    "generated": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"],
+    "harness": [
+      ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/", ".claude/agents/",
+      ".claude/harness/", "scripts/harness/", ".github/workflows/", "eslint.config.js", "tsconfig.json"
+    ]
+  },
+  "baselines": [],
+  "stop_gate": { "max_attempts": 3 },
+  "lint_feedback": { "max_lines": 60 }
+}

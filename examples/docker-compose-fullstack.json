@@ -1,0 +1,86 @@
+{
+  "project": "example-fullstack",
+  "base_ref": "origin/main",
+  "checks": [
+    {
+      "name": "python:backend",
+      "match": "^backend/.*\\.py$",
+      "dir": "backend",
+      "container": "example-fullstack-api-1",
+      "workdir": "/app",
+      "tool_check": "ruff --version",
+      "format": "ruff format -q {files}",
+      "lint": ["ruff check --no-cache --fix {files}"],
+      "verify": [
+        "ruff check --no-cache {files}",
+        "python -m pytest -q -x {tests}"
+      ],
+      "test_map": [
+        { "from": "^(?<t>app/tests/(.*/)?test_[^/]+\\.py)$", "to": "{t}" },
+        { "from": "^app/(?<layer>models|services|api)/(?<p>(.+/)?)(?<m>[^/]+)\\.py$", "to": "app/tests/{layer}/{p}test_{m}.py" }
+      ]
+    },
+    {
+      "name": "python:backend-layers",
+      "match": "^backend/app/models/.*\\.py$",
+      "dir": "backend",
+      "container": "example-fullstack-api-1",
+      "workdir": "/app",
+      "lint": ["python harness/check_layers.py {files}"],
+      "verify": ["python harness/check_layers.py {files}"]
+    },
+    {
+      "name": "node:frontend",
+      "match": "^frontend/(src|tests)/.*\\.(ts|vue)$",
+      "dir": "frontend",
+      "container": "example-fullstack-web-1",
+      "workdir": "/usr/src/app",
+      "tool_check": "npx --no-install eslint --version",
+      "format": "npx --no-install prettier --write --ignore-unknown {files}",
+      "lint": ["npx --no-install eslint --quiet --fix {files}"],
+      "verify": [
+        "npx --no-install eslint --quiet {files}",
+        "npx --no-install vue-tsc --noEmit",
+        "npx --no-install vitest related --run --passWithNoTests {files}"
+      ]
+    }
+  ],
+  "guard": {
+    "allow_git_push": false,
+    "allow_git_commit": false,
+    "block": [
+      {
+        "id": "e2e-deploy",
+        "regex": "(^|[[:space:]/])(npm|pnpm|yarn)([[:space:]]+run)?[[:space:]]+e2e:deploy([[:space:]]|$)",
+        "message": "End-to-end monitoring is deployed only from CI. Run the end-to-end tests locally instead.",
+        "examples": { "block": ["npm run e2e:deploy", "docker exec example-fullstack-web-1 npm run e2e:deploy"], "allow": ["npm run e2e"] }
+      },
+      {
+        "id": "alembic-downgrade",
+        "regex": "(^|[[:space:]/])alembic[[:space:]].*downgrade",
+        "message": "Migration rollbacks are run by a person. Say which revision and why, and ask the user.",
+        "examples": { "block": ["docker exec example-fullstack-api-1 alembic downgrade -1"], "allow": ["alembic history"] }
+      }
+    ],
+    "ask": [
+      {
+        "id": "alembic-upgrade",
+        "regex": "(^|[[:space:]/])alembic[[:space:]].*upgrade",
+        "message": "Applying a migration changes the shared dev database. Confirm the migration was reviewed.",
+        "examples": { "ask": ["docker exec example-fullstack-api-1 alembic upgrade head"] }
+      }
+    ]
+  },
+  "protect": {
+    "secrets": [".env", ".env.*", "*.env.*", "*.pem", "*.key", "*credentials*.json", "**/secrets/**"],
+    "generated": ["package-lock.json", "uv.lock"],
+    "harness": [
+      ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/", ".claude/agents/",
+      ".claude/harness/", "scripts/harness/", ".gitlab-ci.yml", ".gitlab/",
+      "backend/ruff.toml", "backend/harness/", "frontend/eslint.config.js"
+    ]
+  },
+  "baselines": ["backend/ruff.toml", "backend/harness/check_layers.py"],
+  "stop_gate": { "max_attempts": 3 },
+  "lint_feedback": { "max_lines": 60 }
+}

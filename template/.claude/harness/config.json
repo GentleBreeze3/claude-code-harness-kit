@@ -1,0 +1,49 @@
+{
+  "project": "CHANGE-ME",
+  "base_ref": "origin/main",
+
+  "checks": [
+    {
+      "name": "CHANGE-ME: e.g. backend",
+      "match": "^CHANGE-ME/.*\\.py$",
+      "dir": ".",
+      "container": "",
+      "workdir": "",
+      "tool_check": "",
+      "format": "",
+      "lint": [],
+      "verify": [],
+      "test_map": []
+    }
+  ],
+
+  "guard": {
+    "allow_git_push": false,
+    "allow_git_commit": false,
+    "block": [],
+    "ask": []
+  },
+
+  "protect": {
+    "secrets": [".env", ".env.*", "*.env.*", "*.pem", "*.key", "*credentials*.json", "**/secrets/**"],
+    "generated": ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "uv.lock", "poetry.lock", "Cargo.lock", "go.sum", "composer.lock", "Gemfile.lock"],
+    "harness": [
+      ".claude/settings.json",
+      ".claude/settings.local.json",
+      ".claude/hooks/",
+      ".claude/agents/",
+      ".claude/harness/",
+      "scripts/harness/",
+      ".github/workflows/"
+    ]
+  },
+
+  "baselines": [],
+
+  "stop_gate": { "max_attempts": 3 },
+  "lint_feedback": { "max_lines": 60 },
+  "plan": {
+    "dir": "docs/plans",
+    "sections": ["Requirements Summary", "Impact Investigation", "Details of Changes", "Acceptance Criteria", "Test Strategy", "Risks"]
+  }
+}

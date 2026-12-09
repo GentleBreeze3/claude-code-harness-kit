@@ -1,0 +1,55 @@
+{
+  "project": "example-python-service",
+  "base_ref": "origin/main",
+  "checks": [
+    {
+      "name": "python",
+      "match": "^(src|tests)/.*\\.py$",
+      "dir": ".",
+      "tool_check": "uv run ruff --version",
+      "format": "uv run ruff format {files}",
+      "lint": ["uv run ruff check --fix {files}"],
+      "verify": [
+        "uv run ruff check {files}",
+        "uv run mypy {files}",
+        "uv run pytest -q -x {tests}"
+      ],
+      "test_map": [
+        { "from": "^(?<t>tests/(.*/)?test_[^/]+\\.py)$", "to": "{t}" },
+        { "from": "^src/(?<pkg>.+/)?(?<mod>[^/]+)\\.py$", "to": "tests/{pkg}test_{mod}.py" },
+        { "from": "^src/(.+/)?(?<mod>[^/]+)\\.py$", "to": "tests/test_{mod}.py" }
+      ]
+    }
+  ],
+  "guard": {
+    "allow_git_push": false,
+    "allow_git_commit": false,
+    "block": [
+      {
+        "id": "alembic-downgrade",
+        "regex": "alembic[[:space:]]+downgrade",
+        "message": "Migration rollbacks are run by a human. Say which revision and why, and ask the user.",
+        "examples": { "block": ["uv run alembic downgrade -1"], "allow": ["uv run alembic history"] }
+      }
+    ],
+    "ask": [
+      {
+        "id": "alembic-upgrade",
+        "regex": "alembic[[:space:]]+upgrade",
+        "message": "Applying a migration changes the shared dev database. Confirm the migration was reviewed.",
+        "examples": { "ask": ["uv run alembic upgrade head"] }
+      }
+    ]
+  },
+  "protect": {
+    "secrets": [".env", ".env.*", "*.pem", "*.key", "**/secrets/**"],
+    "generated": ["uv.lock"],
+    "harness": [
+      ".claude/settings.json", ".claude/settings.local.json", ".claude/hooks/", ".claude/agents/",
+      ".claude/harness/", "scripts/harness/", ".github/workflows/", "ruff.toml"
+    ]
+  },
+  "baselines": [],
+  "stop_gate": { "max_attempts": 3 },
+  "lint_feedback": { "max_lines": 60 }
+}
