@@ -1,4 +1,13 @@
-# Claude Code harness kit
+<p align="center">
+  <img src="assets/banner.svg" alt="Claude Code harness kit: make Claude Code follow your project's rules, not just read them" width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-3fb950"></a>
+  <img alt="Claude Code plugin" src="https://img.shields.io/badge/Claude%20Code-plugin-d97757">
+  <img alt="Stacks: Python, Node, Go, Rust, PHP, Ruby, JVM, .NET" src="https://img.shields.io/badge/stacks-Python%20%C2%B7%20Node%20%C2%B7%20Go%20%C2%B7%20Rust%20%C2%B7%20PHP%20%C2%B7%20Ruby%20%C2%B7%20JVM%20%C2%B7%20.NET-1f6feb">
+  <img alt="bash 3.2+" src="https://img.shields.io/badge/bash-3.2%2B-4EAA25?logo=gnubash&logoColor=white">
+</p>
 
 **Make Claude Code follow your project's rules, not just read them.** One command detects your stack and
 installs guard hooks, lint feedback, a test gate and read-only review agents, configured for that project.
@@ -12,6 +21,20 @@ claude plugin install harness-kit@harness-kit
 
 > A community project for [Claude Code](https://code.claude.com/docs), not affiliated with or endorsed by
 > Anthropic. MIT licensed.
+
+## See it in action
+
+<p align="center">
+  <img src="assets/demo.svg" alt="Demo: after an edit, a lint error is sent back to Claude; when it says it is done, the verification gate fails on a test and sends it back; when it tries git push, the push is blocked; it ends by proposing a commit for you to make." width="100%">
+</p>
+
+The agent makes the usual mistakes. The harness catches each one and says what to do instead:
+
+1. a lint error after an edit;
+2. "done" while a test fails;
+3. a `git push`.
+
+The agent ends with a change that passes the project's checks, and you make the commit.
 
 ## Why
 
@@ -28,6 +51,20 @@ commands. This kit does it for you. It reads the project, configures the harness
 diff to review.
 
 ## What it does
+
+```mermaid
+flowchart LR
+    you([🧑‍💻 Your request]) --> agent{{🤖 Claude Code}}
+    agent --> guard[🛡️ Guard<br/>every command]
+    guard --> lint[🧹 Lint feedback<br/>every edit]
+    lint --> gate[🚦 Stop gate<br/>checks + related tests]
+    gate --> review[🔍 Read-only<br/>reviewer]
+    review --> done([✅ Ready for your review])
+    guard -. "⛔ blocked + what to do instead" .-> agent
+    lint -. errors to fix .-> agent
+    gate -. failed checks .-> agent
+    review -. changes needed .-> agent
+```
 
 | When | What happens |
 | --- | --- |
@@ -62,6 +99,16 @@ WSL.
 
 3. Review the changes with `git diff`, and commit them yourself. The agent never commits. The harness is now
    part of the project, so it also protects teammates who don't have the plugin, and CI.
+
+```mermaid
+flowchart LR
+    a[📦 Install plugin] --> b[🔎 Detect stack<br/>tools, tests, containers]
+    b --> c[🤖 Claude reads README,<br/>Makefile, scripts, CI]
+    c --> d[📝 Config + CLAUDE.md<br/>+ CI job]
+    d --> e[🧪 Self-test<br/>every rule]
+    e --> f[🔒 Hooks on]
+    f --> g[👀 You review<br/>and commit]
+```
 
 **Without Claude:**
 
@@ -101,6 +148,9 @@ It also handles:
 Everything project-specific lives in `.claude/harness/config.json`. Setup writes it; edit it to change what
 runs. To edit harness files from inside Claude Code, start Claude Code with `CLAUDE_HARNESS_UNLOCK=1`.
 
+<details>
+<summary><b>Show the config format</b></summary>
+
 ```jsonc
 {
   "base_ref": "origin/main",              // what "changed files" are compared with
@@ -125,6 +175,8 @@ runs. To edit harness files from inside Claude Code, start Claude Code with `CLA
   "protect": { "secrets": [".env", "*.pem"], "generated": ["package-lock.json"], "harness": ["ruff.toml"] }
 }
 ```
+
+</details>
 
 - `{files}` is the changed files that match. `{tests}` is the tests found through `test_map`.
 - Every guard rule's `examples` become self-tests. Run `.claude/hooks/tests/run-hook-tests.sh`, or
