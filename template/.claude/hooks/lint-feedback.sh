@@ -1,5 +1,5 @@
 #!/bin/bash
-# PostToolUse (Edit|Write|MultiEdit): format, then lint the edited file, using every check in
+# PostToolUse (Edit|Write|MultiEdit|NotebookEdit): format, then lint the edited file, using every check in
 # config.json whose "match" regex fits the path. Remaining errors go back to the agent (exit 2)
 # while the file is still in its context. The file is also recorded for the Stop gate.
 # A stopped container or missing tool is reported, never treated as a pass.
@@ -9,7 +9,7 @@ require_jq
 read_input
 [ -f "$HARNESS_CONFIG" ] || exit 0
 
-FILE=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // empty')
+FILE=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty')
 [ -z "$FILE" ] && exit 0
 REL="${FILE#"$PROJECT_DIR"/}"
 MAX_LINES=$(cfg '.lint_feedback.max_lines // 60')

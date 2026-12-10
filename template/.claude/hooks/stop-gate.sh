@@ -1,7 +1,11 @@
 #!/bin/bash
 # Stop hook: verification gate. When the agent tries to finish, run scripts/harness/verify-changed.sh
-# on the files edited this session. Failure = "not done": the output goes back to the agent.
-#   - Only runs if this session edited files (a Q&A turn costs nothing).
+# on the files changed this session. Failure = "not done": the output goes back to the agent.
+#   - "Changed this session" = files edited with Edit/Write/NotebookEdit, plus every file whose state
+#     differs from the snapshot taken when the session started (session-snapshot.sh), so changes made
+#     through the shell (sed -i, scripts, code generators) are verified too. Files that were already
+#     modified before the session started and were not touched again are not re-verified.
+#   - Only runs if something changed (a Q&A turn costs nothing).
 #   - At most stop_gate.max_attempts blocks (default 3), then control returns to the human.
 #   - If checks cannot run (container down, tool missing) it says so and lets the stop through.
 
@@ -13,10 +17,23 @@ read_input
 MAX_ATTEMPTS=$(cfg '.stop_gate.max_attempts // 3')
 EDITED=$(state_file edited-files)
 ATTEMPTS=$(state_file stop-attempts)
-[ -s "$EDITED" ] || exit 0
-
+SNAP=$(state_file snapshot)
 cd "$PROJECT_DIR" || exit 0
-FILES=$(while IFS= read -r f; do [ -e "$f" ] && echo "$f"; done < "$EDITED")
+
+# Files changed since the snapshot, however they were changed. Without a snapshot (session started
+# before the harness was installed, or not a git repository) only the Edit/Write list is used, and
+# a snapshot is taken now so later stops in this session see shell changes too.
+SHELL_CHANGED=""
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  NOW=$(dirty_state)
+  if [ -f "$SNAP" ]; then
+    SHELL_CHANGED=$(printf '%s\n' "$NOW" | grep -vxF -f "$SNAP" | cut -f1)
+  else
+    printf '%s\n' "$NOW" > "$SNAP"
+  fi
+fi
+FILES=$( { cat "$EDITED" 2>/dev/null; printf '%s\n' "$SHELL_CHANGED"; } | sort -u |
+  while IFS= read -r f; do [ -n "$f" ] && [ -e "$f" ] && echo "$f"; done )
 [ -z "$FILES" ] && { rm -f "$EDITED" "$ATTEMPTS"; exit 0; }
 
 OUT=$(printf '%s\n' "$FILES" | scripts/harness/verify-changed.sh --stdin 2>&1)
@@ -26,6 +43,7 @@ case "$RC" in
   0)
     harness_log stop-gate pass "" "$(echo "$FILES" | tr '\n' ' ')"
     rm -f "$EDITED" "$ATTEMPTS"
+    [ -n "${NOW+x}" ] && printf '%s\n' "$NOW" > "$SNAP"   # verified: the new baseline
     exit 0 ;;
   3)
     harness_log stop-gate skip "checks could not run" ""

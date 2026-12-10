@@ -118,6 +118,46 @@ printf 'def add(a, b):\n    return a - b\n' > "$P/calc.py"
 printf 'def add(a, b):\n    return a + b\n' > "$P/calc.py"
 (cd "$P" && scripts/harness/verify-changed.sh calc.py >/dev/null 2>&1); RC=$?
 [ "$RC" = 0 ] && ok || fail "verify after the fix: exit $RC, want 0"
+# Stop gate: files changed through the shell are verified; files already modified before the session are not.
+gate_input() { jq -nc '{session_id:"kit-session"}'; }
+gate() { (cd "$P" && gate_input | CLAUDE_PROJECT_DIR="$P" .claude/hooks/stop-gate.sh 2>"$WORK/gate.err" >/dev/null); }
+printf 'def broken(:\n' > "$P/old_broken.py"                        # broken before the session starts
+(cd "$P" && gate_input | CLAUDE_PROJECT_DIR="$P" .claude/hooks/session-snapshot.sh)
+gate; RC=$?
+[ "$RC" = 0 ] && ok || fail "stop gate, nothing changed this session: exit $RC, want 0 (old_broken.py predates the session)"
+sed -i.orig 's/a + b/a - b/' "$P/calc.py" && rm -f "$P/calc.py.orig"   # changed with sed, not with Edit
+gate; RC=$?
+[ "$RC" = 2 ] && grep -q 'verification gate failed' "$WORK/gate.err" && ok || fail "stop gate after a shell change that breaks a test: exit $RC, want 2"
+grep -q 'old_broken' "$WORK/gate.err" && fail 'stop gate verified a file the session never touched' || ok
+printf 'def add(a, b):\n    return b + a\n' > "$P/calc.py"        # fixed (differently), again without Edit
+gate; RC=$?
+[ "$RC" = 0 ] && ok || fail "stop gate after the shell fix: exit $RC, want 0"
+gate; RC=$?
+[ "$RC" = 0 ] && ok || fail "stop gate again with no new changes: exit $RC, want 0"
+rm -f "$P/old_broken.py"
+
+# ---------------------------------------------------------------- Updating a project installed by an older kit
+new_repo upgrade
+f requirements.txt 'requests\n'; f app.py 'x = 1\n'
+install_auto
+S=$P/.claude/settings.json; C=$P/.claude/harness/config.json
+jq '(.hooks.PreToolUse[] | select(.hooks[0].command | test("protect-files")) | .matcher) = "Edit|Write|MultiEdit|NotebookEdit"
+    | .hooks.PostToolUse[0].matcher = "Edit|Write|MultiEdit"
+    | .hooks.SessionStart |= map(select(.hooks[0].command | test("session-snapshot") | not))
+    | .permissions.deny += ["Read(./.env.*)"]
+    | .permissions.allow += ["Bash(make test)"]
+    | .hooks.Stop += [{"hooks":[{"type":"command","command":"echo own-stop-hook"}]}]' "$S" > "$WORK/s" && mv "$WORK/s" "$S"
+jq 'del(.protect.ask) | .protect.harness -= [".claude/commands/", ".claude/skills/"] | .protect.harness += ["my/own.cfg"]' \
+  "$C" > "$WORK/c" && mv "$WORK/c" "$C"
+"$KIT/install.sh" "$P" --update >/dev/null 2>&1
+jq -e '[.hooks.PreToolUse[] | select(.hooks[0].command | test("protect-files")) | .matcher] == ["Edit|Write|MultiEdit|NotebookEdit|Read|Grep"]' "$S" >/dev/null && ok || fail 'update: protect-files matcher not updated'
+jq -e '.hooks.PostToolUse[0].matcher == "Edit|Write|MultiEdit|NotebookEdit"' "$S" >/dev/null && ok || fail 'update: lint-feedback matcher not updated'
+jq -e '[.hooks.SessionStart[].hooks[].command] | any(test("session-snapshot"))' "$S" >/dev/null && ok || fail 'update: snapshot hook not added'
+jq -e '.permissions.deny | index("Read(./.env.*)") | not' "$S" >/dev/null && ok || fail 'update: retired Read(./.env.*) deny not removed'
+jq -e '(.permissions.allow | index("Bash(make test)")) and ([.hooks.Stop[].hooks[].command] | index("echo own-stop-hook"))' "$S" >/dev/null && ok || fail 'update: the project'"'"'s own settings were not kept'
+jq -e '.protect.ask == ["CLAUDE.md", ".claude/rules/"]' "$C" >/dev/null && ok || fail 'update: protect.ask not added'
+jq -e '.protect.harness | index(".claude/commands/") and index(".claude/skills/") and index("my/own.cfg")' "$C" >/dev/null && ok || fail 'update: protected paths not merged'
+(cd "$P" && scripts/harness/doctor.sh >/dev/null 2>&1) && ok || fail 'update: doctor reports errors afterwards'
 
 # ---------------------------------------------------------------- Node: pnpm, Vue, ESLint, Prettier, Vitest, deploy scripts
 new_repo node-vue

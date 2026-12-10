@@ -22,7 +22,7 @@ jq empty "$HARNESS_CONFIG" 2>/dev/null && ok "config.json is valid JSON" || { ba
 [ "$(cfg '.project // ""')" = "CHANGE-ME" ] && warn "config.json: project is still CHANGE-ME"
 if [ -f .claude/harness/kit-version ]; then ok "harness kit version $(cat .claude/harness/kit-version)"; else warn "no .claude/harness/kit-version: installed by an older kit"; fi
 
-for h in guard-bash.sh protect-files.sh lint-feedback.sh stop-gate.sh after-compact.sh; do
+for h in guard-bash.sh protect-files.sh lint-feedback.sh stop-gate.sh session-snapshot.sh after-compact.sh; do
   [ -x ".claude/hooks/$h" ] || bad ".claude/hooks/$h is missing or not executable"
   grep -q "hooks/$h" .claude/settings.json 2>/dev/null || bad ".claude/settings.json does not run hooks/$h"
 done

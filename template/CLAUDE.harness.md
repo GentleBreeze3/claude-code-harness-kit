@@ -30,7 +30,9 @@ Reviews are done by read-only critic subagents (`.claude/agents/`) in a fresh co
 - Blocked commands and files explain why and what to do instead. Do not work around a block; tell the user.
 - After each edit, lint errors come back automatically. Fix the code; never add disable comments or baseline entries.
 - When you finish, the Stop gate runs `scripts/harness/verify-changed.sh`. If it fails, you are not done.
-- Harness files (hooks, settings, `.claude/harness/`, lint rules, baselines, CI) are changed by humans only, through any tool.
+- Harness files (hooks, settings, `.claude/harness/`, `.claude/commands/`, `.claude/agents/`, `.claude/skills/`, lint rules,
+  baselines, CI) are changed by humans only, through any tool.
+- Changes to `CLAUDE.md` and `.claude/rules/` need the user's OK: Claude Code asks them before the change is made.
 - You do not commit or push (nor merge, rebase, cherry-pick, revert, pull, `gh pr create/merge`). Leave changes uncommitted and propose a commit message; a human commits. (Unless `guard.allow_git_commit` / `allow_git_push` are true in `.claude/harness/config.json`.)
 
 ## Critical rules

@@ -37,6 +37,14 @@ blocks()    { check guard-bash.sh 2 "$(bash_cmd "$1")"; }
 allows()    { check guard-bash.sh 0 "$(bash_cmd "$1")"; }
 protects()  { check protect-files.sh 2 "$(edit_file "$1")"; }
 permits()   { check protect-files.sh 0 "$(edit_file "$1")"; }
+read_file() { jq -nc --arg f "$CLAUDE_PROJECT_DIR/$1" '{session_id:"test", tool_name:"Read", tool_input:{file_path:$f}}'; }
+asks()      { check "$1" 0 "$2" '"permissionDecision":"ask"'; }
+no_ask() {  # usage: no_ask <hook> <json>  -- allowed without a question
+  local out rc
+  out=$(printf '%s' "$2" | "$HOOKS/$1" 2>/dev/null); rc=$?
+  if [ "$rc" = 0 ] && ! printf '%s' "$out" | grep -q '"ask"'; then PASS=$((PASS + 1))
+  else FAIL=$((FAIL + 1)); echo "FAIL  $1  expected a plain allow, got exit $rc: $out"; echo "      input:  $2"; fi
+}
 cfg_list()  { jq -r "$1 // [] | .[]" "$HARNESS_CONFIG"; }
 # A concrete path for a glob: "**/" -> "a/", "*" -> "x".
 sample()    { local s="${1//\*\*\//a/}"; printf '%s' "${s//\*/x}"; }
@@ -76,6 +84,37 @@ for c in 'git status' 'git diff main...HEAD' 'git log --oneline --grep="git push
   'grep -rn import.meta.env src' 'docker ps'; do
   allows "$c"
 done
+
+echo "core: commands hidden inside other commands are checked too"
+if [ "$ALLOW_PUSH" != true ]; then
+  for c in 'bash -lc "git push"' 'bash -l -c "git push"' 'sh -ec "git push"' 'bash -c "ls && git push"' \
+    'eval git push' 'eval "git push origin main"' 'echo $(git push)' 'echo `git push`' 'diff <(git push) a' \
+    'echo origin | xargs git push' 'xargs -n1 git push' 'timeout 10 git push'; do
+    blocks "$c"
+  done
+fi
+for c in 'echo $(git status)' 'eval "echo hi"' 'bash -lc "echo hi"' 'ls | xargs -0 echo' 'echo $((1+2))' \
+  'timeout 30 ls'; do
+  allows "$c"
+done
+
+echo "core: recursive rm outside the project"
+for c in 'rm -rf ~/Documents' 'rm -rf $HOME/projects' 'rm -rf /Users/someone/Documents' 'rm -rf ../other-project' \
+  'rm -r -f /etc/nginx'; do
+  blocks "$c"
+done
+for c in 'rm -rf node_modules' 'rm -rf ./build dist' 'rm -rf /tmp/build-123' 'docker exec app rm -rf /app/tmp' \
+  "rm -rf $CLAUDE_PROJECT_DIR/build" 'rm ~/notes.txt'; do
+  allows "$c"
+done
+
+echo "core: env templates are not secrets"
+for c in 'cat .env.example' 'cat .env.sample' 'cp .env.example /tmp/check.txt' 'cat config/app.env.template'; do allows "$c"; done
+for c in 'cat .env' 'cat .env.example .env.local'; do blocks "$c"; done
+check protect-files.sh 0 "$(read_file .env.example)"
+check protect-files.sh 2 "$(read_file .env)"
+check protect-files.sh 2 "$(read_file .env.local)"
+permits .env.example
 
 echo "config: guard rule examples"
 while IFS= read -r c; do [ -n "$c" ] && blocks "$c"; done <<EOF
@@ -122,6 +161,22 @@ blocks "python3 -c \"open('.claude/settings.json','w')\""
 # write to the harness and is blocked. (Regression: this shape once made the redirect scan loop forever.)
 blocks 'cfg=.claude/harness/config.json && jq ".a = 1" $cfg > /tmp/cfg.json && mv /tmp/cfg.json $cfg'
 allows 'jq . .claude/harness/config.json > /tmp/cfg-copy.json'
+
+echo "config: files changed only with the user's OK (protect.ask)"
+while IFS= read -r a; do
+  [ -z "$a" ] && continue
+  case "$a" in */) p="${a}x.md" ;; *) p="$a" ;; esac
+  also=""; case "$a" in */*) ;; *) also="sub/$a" ;; esac   # a bare file name matches in any folder
+  for q in "$p" $also; do
+    asks protect-files.sh "$(edit_file "$q")"
+    asks guard-bash.sh "$(bash_cmd "echo x >> $q")"
+    no_ask protect-files.sh "$(read_file "$q")"
+    no_ask guard-bash.sh "$(bash_cmd "cat $q")"
+    CLAUDE_HARNESS_UNLOCK=1 no_ask protect-files.sh "$(edit_file "$q")"
+  done
+done <<EOF
+$(cfg_list .protect.ask)
+EOF
 
 echo "ordinary edits are unaffected"
 permits 'src/app.ts'

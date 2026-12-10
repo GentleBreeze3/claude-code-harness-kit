@@ -68,10 +68,10 @@ flowchart LR
 
 | When | What happens |
 | --- | --- |
-| Before every shell command | Dangerous commands are blocked with a message saying what to do instead: `git push`/`commit`, `reset --hard`, `rm -rf` of root or home, `DROP TABLE`, reading `.env`, removing docker volumes, `--no-verify`. The project's own deploy, migration and publish commands are detected and blocked or confirmed too. |
-| Before every file edit | Secrets, lockfiles and the harness's own files are protected, so the agent can't switch off its rules. |
+| Before every shell command | Dangerous commands are blocked with a message saying what to do instead: `git push`/`commit`, `reset --hard`, recursive `rm` outside the project, `DROP TABLE`, reading `.env` (templates like `.env.example` are fine), removing docker volumes, `--no-verify`. Commands hidden inside `bash -c`, `eval`, `$( )` or `xargs` are checked too. The project's own deploy, migration and publish commands are detected and blocked or confirmed. |
+| Before every file edit | Secrets, lockfiles and the harness's own files (hooks, settings, config, commands, agents, skills) are protected, so the agent can't switch off its rules. Changes to `CLAUDE.md` and `.claude/rules/` need your OK: Claude Code asks you first. |
 | After every edit | The project's formatter and linter run, and errors go straight back to the agent to fix. |
-| When the agent wants to stop | The project's checks and the related tests run on what changed. If they fail, the agent keeps working, for up to 3 attempts before it hands back to you. |
+| When the agent wants to stop | The project's checks and the related tests run on everything that changed during the session, including changes made through the shell or by scripts. If they fail, the agent keeps working, for up to 3 attempts before it hands back to you. |
 | Code review | A read-only reviewer in a fresh context checks the change against the plan and returns a verdict. `/plan-loop` and `/implement-loop` repeat until the checks pass and the reviewer approves. |
 
 Every decision is logged, and `scripts/harness/report.sh` shows which rules fire, so you can tune them.
@@ -145,7 +145,8 @@ It also handles:
 ## Configuration
 
 Everything project-specific lives in `.claude/harness/config.json`. Setup writes it; edit it to change what
-runs. To edit harness files from inside Claude Code, start Claude Code with `CLAUDE_HARNESS_UNLOCK=1`.
+runs. To let Claude edit harness files for one session, start Claude Code with `CLAUDE_HARNESS_UNLOCK=1 claude`;
+Claude can't turn this on by itself.
 
 <details>
 <summary><b>Show the config format</b></summary>
@@ -171,7 +172,11 @@ runs. To edit harness files from inside Claude Code, start Claude Code with `CLA
     "ask":   [{ "id": "migrate", "regex": "manage\\.py[[:space:]]+migrate", "message": "Confirm the migration.",
                 "examples": { "ask": ["python manage.py migrate"] } }]
   },
-  "protect": { "secrets": [".env", "*.pem"], "generated": ["package-lock.json"], "harness": ["ruff.toml"] }
+  "protect": {
+    "secrets": [".env", "*.pem"], "generated": ["package-lock.json"],
+    "harness": ["ruff.toml"],                 // never changed by the agent
+    "ask": ["CLAUDE.md", ".claude/rules/"]    // changed only after you approve; a bare file name matches in any folder
+  }
 }
 ```
 

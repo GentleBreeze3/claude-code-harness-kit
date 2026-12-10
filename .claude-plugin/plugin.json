@@ -1,6 +1,6 @@
 {
   "name": "harness-kit",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Installs and configures a Claude Code harness in any project: guard hooks, lint feedback after each edit, a Stop gate that runs the project's checks, read-only critic subagents and review loops. Detects the stack and writes the project's config.",
   "keywords": [
     "harness",

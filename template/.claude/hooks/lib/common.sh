@@ -130,3 +130,23 @@ map_tests() {
     if [ "$exists" = false ] || [ -e "$PROJECT_DIR/${dir:-.}/$path" ]; then echo "$path"; fi
   done
 }
+
+# ---------- Working-tree snapshot (for the Stop gate) ----------
+# One line per modified, added or untracked file: "<path><TAB><content hash>" ("deleted" when gone).
+# Comparing two of these shows which files changed in between, however they were changed
+# (Edit/Write, sed -i, a script, a code generator). Run from the repository root.
+dirty_state() {
+  local e skip=0 paths existing
+  paths=$(git status --porcelain=v1 -z --untracked-files=all 2>/dev/null | {
+    while IFS= read -r -d '' e; do
+      if [ "$skip" = 1 ]; then skip=0; continue; fi
+      if [[ ${e:0:1} == [RC] ]]; then skip=1; fi   # a rename/copy is followed by its old path
+      printf '%s\n' "${e:3}"
+    done; })
+  [ -n "$paths" ] || return 0
+  existing=$(printf '%s\n' "$paths" | while IFS= read -r e; do [ -f "$e" ] && printf '%s\n' "$e"; done)
+  if [ -n "$existing" ]; then
+    paste <(printf '%s\n' "$existing") <(printf '%s\n' "$existing" | git hash-object --stdin-paths 2>/dev/null)
+  fi
+  printf '%s\n' "$paths" | while IFS= read -r e; do [ -f "$e" ] || printf '%s\tdeleted\n' "$e"; done
+}

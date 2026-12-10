@@ -76,17 +76,22 @@ merge_settings() {
   if [ ! -e "$SETTINGS" ]; then cp "$tpl" "$SETTINGS"; say wrote ".claude/settings.json"; CHANGED=1; return; fi
   jq empty "$SETTINGS" 2>/dev/null || { say SKIPPED ".claude/settings.json is not valid JSON; merge hooks/permissions from $tpl by hand"; return; }
   tmp=$(mktemp)
-  jq -s '
+  # Entries earlier kit versions added that are no longer wanted (Read(./.env.*) also blocked .env.example;
+  # protect-files.sh now guards reading secrets).
+  jq -s --argjson retired '["Read(./.env.*)"]' '
     .[0] as $cur | .[1] as $tpl
     | def cmds: [.hooks[]?.command];
       def add_unique($a; $b): reduce ($b // [])[] as $x (($a // []); if any(.[]; . == $x) then . else . + [$x] end);
     $cur
     | .permissions.allow = add_unique($cur.permissions.allow; $tpl.permissions.allow)
     | .permissions.ask   = add_unique($cur.permissions.ask;   $tpl.permissions.ask)
-    | .permissions.deny  = add_unique($cur.permissions.deny;  $tpl.permissions.deny)
+    | .permissions.deny  = (add_unique($cur.permissions.deny; $tpl.permissions.deny) - $retired)
+    # Kit hook groups (same commands) are replaced by the template version, so a new matcher
+    # reaches existing projects. Hooks the project added itself are kept. New kit hooks are added.
     | .hooks = reduce ($tpl.hooks | to_entries[]) as $e (($cur.hooks // {});
         (.[$e.key] // []) as $have | ([$have[] | cmds[]]) as $known
-        | .[$e.key] = $have + [ $e.value[] | select((cmds - $known) | length > 0) ])
+        | .[$e.key] = ([ $have[] | . as $g | ([ $e.value[] | select(cmds == ($g | cmds)) ] | first) // $g ]
+                       + [ $e.value[] | select((cmds - $known) | length > 0) ]))
   ' "$SETTINGS" "$tpl" > "$tmp"
   if jq -S . "$tmp" | cmp -s - <(jq -S . "$SETTINGS"); then rm -f "$tmp"; return; fi
   cp "$SETTINGS" "$SETTINGS.bak"
@@ -157,7 +162,11 @@ case "$MODE" in
   update)
     if [ -f "$CFG" ]; then
       tmp=$(mktemp)
-      jq -s '.[1] * .[0]' "$CFG" "$KIT/template/.claude/harness/config.json" > "$tmp"
+      # New settings get their defaults; the project's values win. The kit's default protected paths
+      # are added to the project's list (never removed).
+      jq -s '(.[1] * .[0]) | .protect.harness = (reduce ((.protect.harness // []) + ($tpl[0].protect.harness // []))[] as $x
+               ([]; if any(.[]; . == $x) then . else . + [$x] end))' \
+        --slurpfile tpl "$KIT/template/.claude/harness/config.json" "$CFG" "$KIT/template/.claude/harness/config.json" > "$tmp"
       if jq -S . "$tmp" | cmp -s - <(jq -S . "$CFG"); then rm -f "$tmp"; else mv "$tmp" "$CFG"; say updated ".claude/harness/config.json (new settings added with defaults; yours kept)"; fi
     fi ;;
   auto)
