@@ -55,7 +55,8 @@ expect '(has("ci") | not) and (.protect.harness | index(".github/workflows/"))' 
 expect '.setup_notes | any(test("pyproject.toml"))' 'note: lint settings in pyproject'
 hasnt .github/workflows/harness.yml; hasnt .gitlab/harness.gitlab-ci.yml
 [ "$(cat "$P/.github/workflows/ci.yml")" = 'on: push' ] && ok || fail 'existing workflow was changed'
-has CLAUDE.md; has .claude/settings.json; has .claude/harness/kit-version
+has CLAUDE.md; has .claude/settings.json; has .claude/harness/kit.json; hasnt .claude/harness/kit-version
+jq -e '.version != "" and (.update_command | test("^/[^:]+:.*update"))' "$P/.claude/harness/kit.json" >/dev/null && ok || fail "kit.json lacks the version or the update command"
 printf '%s' "$OUT" | grep -q 'harness kit version' && ok || fail 'doctor does not show the kit version'
 grep -q 'uv run pytest -q -x <test files>' "$P/CLAUDE.md" && ok || fail 'CLAUDE.md commands not filled in'
 grep -q '^# python-uv$' "$P/CLAUDE.md" && ok || fail 'CLAUDE.md title not filled in'
@@ -250,12 +251,41 @@ f README.md '# just docs\n'
 install_auto
 expect '.checks == [] and (.setup_notes | any(test("No supported stack")))' 'no stack: empty checks and a note'
 
+# ---------------------------------------------------------------- Version notices (the plugin's session-start hook)
+new_repo notices
+f requirements.txt 'requests\n'; f app.py 'x = 1\n'
+install_auto
+MKT=$(jq -r .name "$KIT/.claude-plugin/marketplace.json"); PLG=$(jq -r .name "$KIT/.claude-plugin/plugin.json")
+CUR=$(jq -r .version "$KIT/.claude-plugin/plugin.json"); FH=$WORK/home; KJ=$P/.claude/harness/kit.json
+mkdir -p "$WORK/release/.claude-plugin" "$FH/.claude/plugins/marketplaces"
+git -C "$WORK/release" init -q -b main
+printf '{"name":"%s","version":"99.0.0"}\n' "$PLG" > "$WORK/release/.claude-plugin/plugin.json"
+git -C "$WORK/release" add -A; git -C "$WORK/release" -c user.email=k@example.com -c user.name=k commit -qm release
+git clone -q --bare "$WORK/release" "$WORK/release.git"
+git clone -q "$WORK/release.git" "$FH/.claude/plugins/marketplaces/$MKT"
+jq -n --arg m "$MKT" --arg l "$FH/.claude/plugins/marketplaces/$MKT" '{($m): {installLocation: $l}}' > "$FH/.claude/plugins/known_marketplaces.json"
+vc() { echo '{}' | HOME="$FH" TMPDIR="$WORK/vc-$1" CLAUDE_PROJECT_DIR="$P" "$KIT/lib/version-check.sh"; }
+O=$(vc 1)
+printf '%s' "$O" | jq -e '.systemMessage | contains("99.0.0 is available") and contains("claude plugin update")' >/dev/null && ok || fail "no notice for a newer release: $O"
+printf '%s' "$O" | jq -e '.hookSpecificOutput.additionalContext | contains("99.0.0")' >/dev/null && ok || fail 'the notice is not given to Claude as well'
+printf '%s' "$O" | jq -e '.systemMessage | contains("This project") | not' >/dev/null && ok || fail 'project notice although the project is current'
+jq '.version = "0.1.0"' "$KJ" > "$WORK/kj" && mv "$WORK/kj" "$KJ"
+O=$(vc 2)
+printf '%s' "$O" | jq -e --arg c "/$PLG:" '.systemMessage | contains("harness is 0.1.0") and contains($c)' >/dev/null && ok || fail "no project-behind notice with the update command: $O"
+rm -f "$FH/.claude/plugins/known_marketplaces.json"   # from here on: no release check (offline)
+jq '.version = "98.0.0"' "$KJ" > "$WORK/kj" && mv "$WORK/kj" "$KJ"
+O=$(vc 3)
+printf '%s' "$O" | jq -e '.systemMessage | contains("newer than your plugin") and contains("claude plugin update")' >/dev/null && ok || fail "no notice when the project is ahead of the plugin: $O"
+jq --arg v "$CUR" '.version = $v' "$KJ" > "$WORK/kj" && mv "$WORK/kj" "$KJ"
+O=$(vc 4)
+[ -z "$O" ] && ok || fail "notice although everything is current and no release check is possible: $O"
+
 # ---------------------------------------------------------------- Plugin manifests
 CASE=plugin
 if command -v claude >/dev/null 2>&1; then
   claude plugin validate "$KIT" >/dev/null 2>&1 && ok || fail 'claude plugin validate (plugin) failed'
   claude plugin validate "$KIT/.claude-plugin/marketplace.json" >/dev/null 2>&1 && ok || fail 'claude plugin validate (marketplace) failed'
-  [ ! -d "$KIT/skills/harness-update" ] && ok || fail 'the plugin must not ship an update skill (maintainer only)'
+  grep -q '^disable-model-invocation: true' "$KIT"/skills/*update*/SKILL.md && ok || fail 'the update skill must be started by a person only'
 else
   echo "skip  [plugin] claude CLI not installed"
 fi

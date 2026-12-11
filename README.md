@@ -192,23 +192,21 @@ the list grows, so old code is grandfathered in but no new violations get throug
 
 ## Updating
 
-**The plugin:** when a new version is released, run these, then restart Claude Code:
+When a new version is released, Claude Code tells you at the start of a session, with the command to run.
+Nothing updates by itself.
 
-```bash
-claude plugin marketplace update harness-kit       # fetch the latest version from GitHub
-claude plugin update harness-kit@harness-kit       # update the installed plugin
-```
+- **The plugin** (this machine): run this, then run `/reload-plugins` or open a new session.
 
-**A project you already set up:** each project keeps its own copy of the harness, so a new version of the
-kit doesn't change it by itself. To update one:
+  ```bash
+  claude plugin marketplace update harness-kit && claude plugin update harness-kit@harness-kit
+  ```
 
-```bash
-git -C ~/.harness-kit pull
-~/.harness-kit/install.sh /path/to/your/project --update
-```
+- **A project you already set up:** open Claude Code in it and run the command below. Review the diff and
+  commit it. The project's config and `CLAUDE.md` are kept.
 
-This replaces the harness engine and keeps your config and `CLAUDE.md`. Review the diff and commit
-it.
+  ```
+  /harness-kit:harness-update
+  ```
 
 ## Limits
 

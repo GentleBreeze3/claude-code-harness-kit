@@ -148,13 +148,19 @@ if [ "$MODE" = activate ]; then
   exit "$STATUS"
 fi
 engine_files | while IFS= read -r f; do copy "$KIT/template/$f" "$f"; done
-# Which kit version this project runs (shown by the doctor), so the maintainer can spot outdated projects.
+# Which kit release this project runs, and how to update it (read by the doctor and the plugin's
+# version check at session start).
 KIT_VERSION="$(jq -r '.version // "unknown"' "$KIT/.claude-plugin/plugin.json" 2>/dev/null || echo unknown)"
 KIT_COMMIT="$(git -C "$KIT" rev-parse --short HEAD 2>/dev/null || true)"   # empty when the kit is not a git checkout
+KIT_PLUGIN="$(jq -r '.name // ""' "$KIT/.claude-plugin/plugin.json" 2>/dev/null || true)"
+KIT_UPDATE_SKILL="$(cd "$KIT/skills" 2>/dev/null && ls -d *update* 2>/dev/null | head -1)"
 mkdir -p "$TARGET/.claude/harness"
-printf '%s%s\n' "$KIT_VERSION" "${KIT_COMMIT:+ ($KIT_COMMIT)}" > "$TARGET/.claude/harness/kit-version.new"
-if cmp -s "$TARGET/.claude/harness/kit-version.new" "$TARGET/.claude/harness/kit-version"; then rm -f "$TARGET/.claude/harness/kit-version.new"
-else mv "$TARGET/.claude/harness/kit-version.new" "$TARGET/.claude/harness/kit-version"; say wrote ".claude/harness/kit-version ($KIT_VERSION${KIT_COMMIT:+ $KIT_COMMIT})"; fi
+jq -n --arg v "$KIT_VERSION" --arg c "$KIT_COMMIT" --arg p "$KIT_PLUGIN" \
+      --arg u "$( [ -n "$KIT_PLUGIN" ] && [ -n "$KIT_UPDATE_SKILL" ] && echo "/$KIT_PLUGIN:$KIT_UPDATE_SKILL")" \
+  '{version:$v, commit:$c, plugin:$p, update_command:$u}' > "$TARGET/.claude/harness/kit.json.new"
+if cmp -s "$TARGET/.claude/harness/kit.json.new" "$TARGET/.claude/harness/kit.json"; then rm -f "$TARGET/.claude/harness/kit.json.new"
+else mv "$TARGET/.claude/harness/kit.json.new" "$TARGET/.claude/harness/kit.json"; say wrote ".claude/harness/kit.json ($KIT_VERSION${KIT_COMMIT:+ $KIT_COMMIT})"; fi
+if [ -f "$TARGET/.claude/harness/kit-version" ]; then rm -f "$TARGET/.claude/harness/kit-version"; fi   # replaced by kit.json
 chmod +x "$TARGET"/.claude/hooks/*.sh "$TARGET"/.claude/hooks/tests/*.sh "$TARGET"/scripts/harness/*.sh
 [ "$STAGE" = 1 ] || merge_settings
 

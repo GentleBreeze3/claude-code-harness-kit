@@ -25,8 +25,8 @@ test -f .claude/harness/config.json && echo "harness already installed"
 - Uncommitted changes: tell the user the install adds files next to their changes, and ask once whether
   to continue.
 - Harness already installed: say so. Running setup again keeps their config and writes the fresh
-  detection to `.claude/harness/config.detected.json` for comparison. Engine updates are done by the
-  kit's maintainer, not by setup: never run `install.sh --update`.
+  detection to `.claude/harness/config.detected.json` for comparison. To bring an installed harness up
+  to the plugin's version, the user runs `/harness-kit:harness-update`. Setup never runs `install.sh --update`.
 
 ## 2. Install with detection (staged)
 

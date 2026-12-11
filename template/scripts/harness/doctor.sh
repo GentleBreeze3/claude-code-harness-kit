@@ -20,7 +20,8 @@ source .claude/hooks/lib/common.sh || { bad "cannot load .claude/hooks/lib/commo
 if [ ! -f "$HARNESS_CONFIG" ]; then bad "missing $HARNESS_CONFIG"; exit 1; fi
 jq empty "$HARNESS_CONFIG" 2>/dev/null && ok "config.json is valid JSON" || { bad "config.json is not valid JSON"; exit 1; }
 [ "$(cfg '.project // ""')" = "CHANGE-ME" ] && warn "config.json: project is still CHANGE-ME"
-if [ -f .claude/harness/kit-version ]; then ok "harness kit version $(cat .claude/harness/kit-version)"; else warn "no .claude/harness/kit-version: installed by an older kit"; fi
+KV=$(jq -r '.version + (if (.commit // "") != "" then " (" + .commit + ")" else "" end)' .claude/harness/kit.json 2>/dev/null || head -1 .claude/harness/kit-version 2>/dev/null)
+if [ -n "$KV" ]; then ok "harness kit version $KV"; else warn "no .claude/harness/kit.json: installed by an older kit"; fi
 
 for h in guard-bash.sh protect-files.sh lint-feedback.sh stop-gate.sh session-snapshot.sh after-compact.sh; do
   [ -x ".claude/hooks/$h" ] || bad ".claude/hooks/$h is missing or not executable"

@@ -1,0 +1,11 @@
+{
+  "description": "Notifies, with a one-line command, when a newer harness kit release exists or this project's harness is out of date. Never changes anything.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/lib/version-check.sh\"", "timeout": 10 }]
+      }
+    ]
+  }
+}
